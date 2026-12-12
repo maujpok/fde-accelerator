@@ -22,11 +22,18 @@ RULES: tuple[Rule, ...] = (
         requires_human_review=True,
     ),
     Rule(
-        phrases=("my application crashes", "i cannot log into my account"),
+        phrases=("my application crashes",),
         category="technical",
         priority="high",
         department="engineering",
         requires_human_review=True,
+    ),
+    Rule(
+        phrases=("i cannot log into my account",),
+        category="technical",
+        priority="high",
+        department="support",
+        requires_human_review=False,
     ),
     Rule(
         phrases=("i was charged twice",),

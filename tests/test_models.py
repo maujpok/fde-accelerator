@@ -38,6 +38,11 @@ class TestTicket:
         with pytest.raises(ValidationError):
             Ticket(id="abc", message="Hello")
 
+    @pytest.mark.parametrize("ticket_id", [0, -1])
+    def test_rejects_non_positive_id(self, ticket_id):
+        with pytest.raises(ValidationError):
+            Ticket(id=ticket_id, message="Hello")
+
 
 class TestClassification:
     def test_accepts_valid_data(self):
