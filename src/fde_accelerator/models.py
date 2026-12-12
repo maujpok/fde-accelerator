@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 Category = Literal["billing", "technical", "fraud", "general"]
 Priority = Literal["low", "medium", "high", "critical"]
+
 TicketID = Annotated[int, Field(gt=0)]
 TicketMessage = Annotated[
     str,
