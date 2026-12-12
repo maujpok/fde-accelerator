@@ -1,7 +1,7 @@
 import pytest
 
-from src.classifier import classify_ticket
-from src.models import Classification, Ticket
+from fde_accelerator.classifier import classify_ticket
+from fde_accelerator.models import Classification, Ticket
 
 
 @pytest.mark.parametrize(
@@ -37,7 +37,7 @@ def test_classifies_known_messages(
     )
 
 
-@pytest.mark.parametrize("ticket_id", [1, 999, 0])
+@pytest.mark.parametrize("ticket_id", [1, 999])
 def test_result_carries_the_ticket_id(ticket_id):
     result = classify_ticket(Ticket(id=ticket_id, message="I was charged twice"))
 

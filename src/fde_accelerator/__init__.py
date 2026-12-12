@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from fde-accelerator!")
+"""FinPay ticket classification service."""
