@@ -10,6 +10,11 @@ from fde_accelerator.models import Classification, Ticket
 client = TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def use_rules(monkeypatch):
+    monkeypatch.setenv("CLASSIFIER_PROVIDER", "rules")
+
+
 def test_health_check():
     response = client.get("/health")
     assert response.status_code == 200

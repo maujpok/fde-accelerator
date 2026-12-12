@@ -1,15 +1,15 @@
-# FDE Accelerator · Day 2
+# FDE Accelerator · Ticket classification
 
-A FastAPI service that routes FinPay support tickets using ordered phrase matches.
+A FastAPI service that routes FinPay support tickets using ordered rules and
+optional LLM intent detection.
 Each response includes the ticket ID, category, priority, destination department,
-and whether a person should review the ticket. The service does not store tickets
-or call external services.
+and whether a person should review the ticket. The service does not store tickets.
 
 ## Setup and run
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The project
 requires Python 3.12 or later and pins 3.12 in `.python-version`. From the root of
-the Day 2 checkout, run:
+the repository, run:
 
 ```sh
 uv python install
@@ -18,8 +18,8 @@ uv run fde-accelerator
 ```
 
 The first two commands install the pinned Python version and create a project
-environment with the package and locked development dependencies. No API keys
-or database setup are required.
+environment with the package and locked development dependencies. The default
+rules provider requires no API key or database.
 
 Open [Swagger UI](http://127.0.0.1:8000/docs) to try the API or view the
 [OpenAPI schema](http://127.0.0.1:8000/openapi.json). Use a second terminal
@@ -28,6 +28,31 @@ for the requests below. Stop the server with Ctrl+C.
 For automatic reload during development, start the server with
 `uv run uvicorn fde_accelerator.api:app --reload`. To classify four sample
 tickets locally without starting a server, run `uv run python main.py`.
+
+## Choosing a classifier
+
+Set `CLASSIFIER_PROVIDER` in the environment or in `.env` in the working
+directory. Shell variables take precedence. Restart the server after editing
+`.env`.
+
+- `rules` (default) runs the phrase rules locally without creating a client.
+- `llm` sends the ticket message to the configured model. It requires nonempty
+  `OPENAI_API_KEY` and `OPENAI_MODEL`. The SDK uses OpenAI by default. For a
+  compatible server, set `OPENAI_BASE_URL` to its HTTP or HTTPS endpoint.
+
+For example, with Ollama running locally and `qwen3:4b` installed:
+
+```dotenv
+CLASSIFIER_PROVIDER=llm
+OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_API_KEY=ollama
+OPENAI_MODEL=qwen3:4b
+```
+
+The classifier checks the settings when FastAPI resolves the dependency.
+An unknown provider or invalid configuration raises an error. The LLM client
+uses a 30-second timeout with no automatic retries. If the provider fails or
+returns invalid output, the existing rules classify the ticket.
 
 ## HTTP API
 
@@ -84,6 +109,10 @@ message containing only whitespace also fails validation.
 
 ## How routing works
 
+In LLM mode the model identifies intents. Python applies the table below.
+An explicit phrase match wins unless the model also identifies fraud. When
+no phrase matches, the first rule matching a predicted intent wins.
+
 The classifier lowercases the message and collapses whitespace for matching.
 It looks for English phrases anywhere in the message. The first matching rule
 wins, so a stolen card takes precedence over a duplicate charge even if the
@@ -127,6 +156,7 @@ uv build
 
 The first command runs the full suite. The second runs only HTTP integration
 tests using FastAPI's in-process test client, so no running server is needed.
+The tests use rules or mock clients even when `.env` selects `llm`.
 The other tests cover validation boundaries, rule precedence, normalization,
 fallback routing, and the sample script.
 
