@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from src.models import Classification, Ticket
+from fde_accelerator.models import Classification, Ticket
 
 
 def classification_data(**overrides):
@@ -23,9 +23,16 @@ class TestTicket:
         assert ticket.id == 1
         assert ticket.message == "Hello"
 
-    def test_rejects_empty_message(self):
+    def test_trims_message_before_checking_max_length(self):
+        message = "x" * 1000
+        assert Ticket(id=1, message=f" {message} ").message == message
+
+    @pytest.mark.parametrize(
+        "message", ["", " \t\n ", "x" * 1001], ids=["empty", "blank", "too-long"]
+    )
+    def test_rejects_invalid_message(self, message):
         with pytest.raises(ValidationError):
-            Ticket(id=1, message="")
+            Ticket(id=1, message=message)
 
     def test_requires_id_and_message(self):
         with pytest.raises(ValidationError) as exc_info:

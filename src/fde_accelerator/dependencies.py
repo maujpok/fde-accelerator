@@ -1,7 +1,7 @@
 from typing import Protocol
 
-from src.classifier import classify_ticket
-from src.models import Classification, Ticket
+from fde_accelerator.classifier import classify_ticket
+from fde_accelerator.models import Classification, Ticket
 
 
 class TicketClassifier(Protocol):

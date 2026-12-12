@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+import uvicorn
+from fastapi import Depends, FastAPI
 
-from src.dependencies import TicketClassifier, get_ticket_classifier
-from src.models import Classification, Ticket
+from fde_accelerator.dependencies import TicketClassifier, get_ticket_classifier
+from fde_accelerator.models import Classification, Ticket
 
 app = FastAPI(
     title="FinPay Ticket Classification API",
@@ -35,9 +36,5 @@ def classify(
     return classifier.classify(ticket)
 
 
-@app.get("/tickets/{ticket_id}")
-def get_ticket(ticket_id: int):
-    raise HTTPException(
-        status_code=404,
-        detail="Ticket not found",
-    )
+def main() -> None:
+    uvicorn.run(app, host="127.0.0.1", port=8000)

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from src.models import Category, Classification, Priority, Ticket
+from fde_accelerator.models import Category, Classification, Priority, Ticket
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints
 
 Category = Literal["billing", "technical", "fraud", "general"]
 Priority = Literal["low", "medium", "high", "critical"]
@@ -18,13 +18,6 @@ TicketMessage = Annotated[
 class Ticket(BaseModel):
     id: TicketID
     message: TicketMessage
-
-    @field_validator("message")
-    @classmethod
-    def validate_message(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("Message cannot be empty or whitespace")
-        return value
 
 
 class Classification(BaseModel):

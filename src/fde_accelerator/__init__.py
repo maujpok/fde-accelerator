@@ -1,0 +1,1 @@
+"""FinPay ticket classification service."""
