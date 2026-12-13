@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from openai import APIConnectionError
+from openai import APIConnectionError, APITimeoutError
 
 from fde_accelerator.api import app
 from fde_accelerator.dependencies import TicketClassifier, get_ticket_classifier
@@ -111,18 +111,75 @@ def test_prediction_cannot_remove_review_for_a_known_charge(classifier, client):
     assert result.requires_human_review is True
 
 
-def test_provider_failure_preserves_known_rules(classifier, client):
+@pytest.mark.parametrize(
+    ("message", "category", "priority", "department"),
+    [
+        ("I cannot log into my account", "technical", "high", "support"),
+        ("How can I update my address?", "general", "low", "support"),
+        ("My application crashes", "technical", "high", "engineering"),
+        ("Someone stole my credit card", "fraud", "critical", "finance"),
+    ],
+)
+def test_provider_failure_preserves_routing_and_forces_review(
+    classifier, client, message, category, priority, department
+):
     request = httpx2.Request("POST", "http://localhost/v1/responses")
     client.responses.create.side_effect = APIConnectionError(request=request)
-    ticket = Ticket(id=3, message="My application crashes")
+    ticket = Ticket(id=3, message=message)
 
     assert classifier.classify(ticket) == Classification(
         ticket_id=3,
-        category="technical",
-        priority="high",
-        department="engineering",
+        category=category,
+        priority=priority,
+        department=department,
         requires_human_review=True,
     )
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "",
+        "not JSON",
+        '{"intents": ["invalid"]}',
+        '{"intents": []}',
+        '{"intents": ["unknown"]}',
+        '{"intents": ["login_issue", "unknown"]}',
+    ],
+)
+def test_uncertain_prediction_cannot_skip_login_review(classifier, client, output):
+    client.responses.create.return_value.output_text = output
+    ticket = Ticket(id=8, message="I cannot log into my account")
+
+    assert classifier.classify(ticket).requires_human_review is True
+
+
+def test_incomplete_response_cannot_authorize_automatic_routing(classifier, client):
+    response = client.responses.create.return_value
+    response.status = "incomplete"
+    response.output_text = '{"intents": ["address_update"]}'
+    ticket = Ticket(id=8, message="How can I update my address?")
+
+    assert classifier.classify(ticket).requires_human_review is True
+
+
+def test_timeout_requires_review_even_for_address_update(
+    monkeypatch, classifier, client
+):
+    request = httpx2.Request("POST", "http://localhost/v1/responses")
+    client.responses.create.side_effect = APITimeoutError(request=request)
+    monkeypatch.setitem(
+        app.dependency_overrides, get_ticket_classifier, lambda: classifier
+    )
+
+    with TestClient(app) as http:
+        response = http.post(
+            "/tickets/classify",
+            json={"id": 8, "message": "How can I update my address?"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["requires_human_review"] is True
 
 
 def test_llm_classifier_works_as_fastapi_dependency(monkeypatch, classifier, client):

@@ -52,7 +52,10 @@ OPENAI_MODEL=qwen3:4b
 The classifier checks the settings when FastAPI resolves the dependency.
 An unknown provider or invalid configuration raises an error. The LLM client
 uses a 30-second timeout with no automatic retries. If the provider fails or
-returns invalid output, the existing rules classify the ticket.
+returns invalid, incomplete, or empty output, the phrase rules determine
+the category, priority, and department. These tickets always require human
+review, even for login and address changes. An explicit `unknown` intent
+also requires review. This safeguard applies only in LLM mode.
 
 ## HTTP API
 

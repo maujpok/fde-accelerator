@@ -36,15 +36,23 @@ class LLMTicketClassifier:
                 }
             },
         )
+        if getattr(response, "status", None) in ("failed", "incomplete", "cancelled"):
+            return ()
         return IntentPrediction.model_validate_json(response.output_text).intents
 
     def classify(self, ticket: Ticket) -> Classification:
         try:
             intents = self._predict_intents(ticket)
         except (APIError, ValidationError) as exc:
-            logger.warning("Using ticket rules after %s", type(exc).__name__)
+            logger.warning(
+                "Using ticket rules with human review after %s", type(exc).__name__
+            )
             intents = ()
-        return classify_ticket(ticket, intents=intents)
+
+        result = classify_ticket(ticket, intents=intents)
+        if not intents or "unknown" in intents:
+            return result.model_copy(update={"requires_human_review": True})
+        return result
 
     def predict_category(self, ticket: Ticket) -> Category:
         return self.classify(ticket).category
