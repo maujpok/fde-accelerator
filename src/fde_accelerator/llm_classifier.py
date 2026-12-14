@@ -1,6 +1,9 @@
 import logging
+from dataclasses import dataclass
+from time import perf_counter
 
 from openai import APIError, OpenAI
+from openai.types.responses import Response, ResponseUsage
 from pydantic import BaseModel, ValidationError
 
 from fde_accelerator.classifier import Intent, classify_ticket
@@ -14,14 +17,22 @@ class IntentPrediction(BaseModel, extra="forbid"):
     intents: tuple[Intent, ...]
 
 
+@dataclass(frozen=True)
+class LLMResult:
+    classification: Classification
+    inference_ms: float
+    usage: ResponseUsage | None
+    fallback_reason: str | None
+
+
 class LLMTicketClassifier:
     def __init__(self, client: OpenAI, model: str, *, prompt: str | None = None):
         self.client = client
         self.model = model
         self.prompt = get_classification_prompt() if prompt is None else prompt
 
-    def _predict_intents(self, ticket: Ticket) -> tuple[Intent, ...]:
-        response = self.client.responses.create(
+    def _request(self, ticket: Ticket) -> Response:
+        return self.client.responses.create(
             model=self.model,
             instructions=self.prompt,
             input=ticket.message,
@@ -37,23 +48,39 @@ class LLMTicketClassifier:
                 }
             },
         )
-        if getattr(response, "status", None) in ("failed", "incomplete", "cancelled"):
-            return ()
-        return IntentPrediction.model_validate_json(response.output_text).intents
 
     def classify(self, ticket: Ticket) -> Classification:
+        return self.classify_with_details(ticket).classification
+
+    def classify_with_details(self, ticket: Ticket) -> LLMResult:
+        """Return request-local measurements without changing the HTTP response."""
+        usage = None
+        intents: tuple[Intent, ...] = ()
+        reason: str | None = None
+        start = perf_counter()
         try:
-            intents = self._predict_intents(ticket)
+            try:
+                response = self._request(ticket)
+            finally:
+                elapsed = perf_counter() - start
+            usage = getattr(response, "usage", None)
+            status = getattr(response, "status", None)
+            if status in ("failed", "incomplete", "cancelled"):
+                reason = status
+            else:
+                intents = IntentPrediction.model_validate_json(
+                    response.output_text
+                ).intents
+                if not intents:
+                    reason = "empty_intents"
         except (APIError, ValidationError) as exc:
-            logger.warning(
-                "Using ticket rules with human review after %s", type(exc).__name__
-            )
-            intents = ()
+            reason = type(exc).__name__
+            logger.warning("Using ticket rules with human review after %s", reason)
 
         result = classify_ticket(ticket, intents=intents)
         if not intents or "unknown" in intents:
-            return result.model_copy(update={"requires_human_review": True})
-        return result
+            result = result.model_copy(update={"requires_human_review": True})
+        return LLMResult(result, elapsed * 1000, usage, reason)
 
     def predict_category(self, ticket: Ticket) -> Category:
         return self.classify(ticket).category

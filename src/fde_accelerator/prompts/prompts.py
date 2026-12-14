@@ -1,11 +1,9 @@
-from . import (
-    classification_prompt_v1,
-    classification_prompt_v2,
-    classification_prompt_v3,
-)
+from .classification_prompt_v1 import CLASSIFICATION_PROMPT as CLASSIFICATION_PROMPT_V1
+from .classification_prompt_v2 import CLASSIFICATION_PROMPT as CLASSIFICATION_PROMPT_V2
+from .classification_prompt_v3 import CLASSIFICATION_PROMPT as CLASSIFICATION_PROMPT_V3
 
 PROMPTS = {
-    "v1": classification_prompt_v1.CLASSIFICATION_PROMPT,
-    "v2": classification_prompt_v2.CLASSIFICATION_PROMPT,
-    "v3": classification_prompt_v3.CLASSIFICATION_PROMPT,
+    "v1": CLASSIFICATION_PROMPT_V1,
+    "v2": CLASSIFICATION_PROMPT_V2,
+    "v3": CLASSIFICATION_PROMPT_V3,
 }

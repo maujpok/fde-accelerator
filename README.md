@@ -44,7 +44,7 @@ For example, with Ollama running locally and `qwen3:4b` installed:
 
 ```dotenv
 CLASSIFIER_PROVIDER=llm
-CLASSIFICATION_PROMPT_VERSION=v2
+PROMPT_VERSION=v2
 OPENAI_BASE_URL=http://localhost:11434/v1
 OPENAI_API_KEY=ollama
 OPENAI_MODEL=qwen3:4b
@@ -52,20 +52,26 @@ OPENAI_MODEL=qwen3:4b
 
 ### Choosing a prompt
 
-The LLM provider reads `CLASSIFICATION_PROMPT_VERSION` when resolving the
-classifier. The rules provider ignores it.
+The service defaults to `rules`, which needs no credentials. When you select
+`CLASSIFIER_PROVIDER=llm`, **V2 is the default prompt**. To try experimental
+V3, set `PROMPT_VERSION=v3` and restart the server.
 
-| Value | Instructions |
-| --- | --- |
-| `v1` | Identify the customer's intents. |
-| `v2` | Add fraud detection and distinguish unauthorized payments from billing disputes. |
-| `v3` (default) | Also consider negation, hypothetical situations and resolved incidents. |
+| Version | Status | What it tests |
+| --- | --- | --- |
+| `v1` | Baseline | Identify support intents. |
+| `v2` | **Default, validated on the current exploratory dataset** | Separate suspected fraud from disputes over recognized payments. |
+| `v3` | **Experimental** | Also distinguish active suspicions from negations, hypothetical examples and resolved incidents. |
 
-Omitting the variable keeps the previous V3 behavior. Empty or unknown
-versions raise a configuration error before client creation. To add another
-version, create a module in `src/fde_accelerator/prompts/` and register its
-prompt text in `prompts/prompts.py`. See the [evaluation guide](evals/README.md)
-to compare versions on the same synthetic tickets.
+V2's validation is limited to the original exploratory examples. These examples
+were used during prompt development, so they cannot establish production
+performance. Compare V3 on the same inputs before considering a change.
+
+The evaluator's `--prompt-version` overrides `PROMPT_VERSION`. For existing
+Day 3 environments, `CLASSIFICATION_PROMPT_VERSION` is a compatibility fallback
+when `PROMPT_VERSION` is absent. Without either variable, V2 applies. Empty
+or unknown versions raise an error. The [registry](src/fde_accelerator/prompts/prompts.py)
+maps each version to an independent constant. Preserve old versions when
+adding a new prompt so previous runs remain reproducible.
 
 The classifier checks the settings when FastAPI resolves the dependency.
 An unknown provider or invalid configuration raises an error. The LLM client
@@ -74,6 +80,67 @@ returns invalid, incomplete, or empty output, the phrase rules determine
 the category, priority, and department. These tickets always require human
 review, even for login and address changes. An explicit `unknown` intent
 also requires review. This safeguard applies only in LLM mode.
+
+## Replaying the 26-ticket experiment
+
+The [JSON dataset](evals/tickets.json) preserves the messages and IDs from
+[tickets-curl.md](tickets-curl.md). It labels the original ten cases
+(`baseline`), six paraphrases (`paraphrases`) and ten harder cases
+(`challenge`). **Ticket 17 repeats ticket 3**, “There are purchases I never
+made”, with a final period. Both are sent for replay. `metrics` scores all 26
+and `unique_metrics` excludes the marked repeat. Ticket 22 is labeled
+`general` because the customer explicitly resolves the concern. Ticket 23
+is `fraud` because an unauthorized purchase remains unresolved.
+
+Run from the repository root. The CLI calls the classifier directly, so no
+FastAPI server is needed. It defaults to rules even when `.env` selects an LLM.
+
+```sh
+uv run python scripts/evaluate_classifier.py --provider rules
+```
+
+To compare prompts locally, start Ollama with `qwen3:4b` installed. This example
+uses a placeholder key and a loopback endpoint for both runs. Each LLM run
+makes one request per ticket. A hosted endpoint may incur charges.
+
+```sh
+for version in v2 v3; do
+  OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_API_KEY=ollama \
+    uv run python scripts/evaluate_classifier.py --provider llm \
+      --model qwen3:4b --prompt-version "$version" \
+      --output "evals/results/qwen3-4b-$version.json"
+done
+```
+
+Use a new output path for each run or omit `--output` for a timestamped
+file under `evals/results/`. The CLI refuses to overwrite an existing report.
+`--dataset` accepts another JSON array with the same fields. The separate
+[200-ticket JSONL guide](evals/README.md) covers the larger development and
+holdout sets.
+
+### Reading a report
+
+- Compare the model, prompt version, prompt hash and dataset hash. The
+  CLI records the UTC start time and the final classification for each ID.
+  Only the ticket message is passed as model input. Repeat runs to check
+  variability.
+- Accuracy is the fraction of correct categories. Precision, recall and F1
+  are unweighted averages of the four category scores. A zero denominator
+  scores zero. The confusion matrix uses expected rows and predicted columns.
+  Fraud recall is the fraction of expected fraud cases routed to fraud.
+- Check `fallback_count` and each `fallback_reason` before comparing prompts.
+  Scores include the final rules-based decisions after model failures.
+  An explicit `unknown` is a valid prediction that requires review.
+- `classification_ms` measures local classifier time. `inference_ms` measures
+  elapsed SDK request time, including network and failed attempts. Each has
+  per-case values and mean and nearest-rank p95 summaries. Rules have no
+  inference time or token usage.
+- Usage totals include reported input and output tokens. Check
+  `usage_reported_count` for missing records. To estimate USD cost, pass both
+  `--input-usd-per-million` and `--output-usd-per-million` with rates for the
+  selected model. The estimate multiplies each token count by its rate and
+  divides the sum by one million. Cached-token discounts and other fees are
+  excluded. Run cost is `null` if prices or any usage records are missing.
 
 ## HTTP API
 
@@ -159,7 +226,8 @@ calls `fde_accelerator.api:main` to start Uvicorn on `127.0.0.1:8000`.
 - **`models.py`** defines the Pydantic request and response models. One
   `StringConstraints` declaration handles trimming and length checks, so the
   same validation applies to HTTP requests and local use.
-- **`dependencies.py`** provides the classifier through FastAPI's `Depends`.
+- **`config.py`** loads and validates environment settings.
+- **`dependencies.py`** injects the selected prompt and provides the classifier through FastAPI's `Depends`.
   Tests can replace it through `app.dependency_overrides` to check how the
   endpoint passes a validated ticket to the classifier.
 - **`classifier.py`** keeps the ordered rules and fallback independent of HTTP.

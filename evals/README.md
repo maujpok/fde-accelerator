@@ -1,5 +1,9 @@
 # FinPay · Evaluación de clasificación
 
+Para repetir el experimento original de 26 tickets, usá [tickets.json](tickets.json)
+y el [evaluador de Python](../README.md#replaying-the-26-ticket-experiment).
+V2 es la versión predeterminada validada en ese conjunto exploratorio. V3 es experimental.
+
 [tickets.jsonl](tickets.jsonl) contiene **200 tickets sintéticos**. Cada línea
 es un objeto JSON. Los IDs continúan después de los 26 de `tickets-curl.md`.
 Se asignaron las etiquetas según la intención del cliente, sin usar las
@@ -44,21 +48,38 @@ jq -c 'select(.id == 28) | {id, message}' evals/tickets.jsonl |
 
 ## Comparar versiones
 
-Con Ollama abierto y `qwen3:4b` instalado, elegí la versión **al arrancar
-FastAPI**. Por ejemplo, para probar V3 en el puerto 8000:
+Con Ollama abierto y `qwen3:4b` instalado, elegí la versión al arrancar
+FastAPI en la terminal 1. En la terminal 2, asigná la etiqueta del archivo
+de resultados antes de ejecutar el lote.
+
+**V2 predeterminada · Terminal 1**
 
 ```bash
-CLASSIFIER_PROVIDER=llm CLASSIFICATION_PROMPT_VERSION=v2 \
+CLASSIFIER_PROVIDER=llm PROMPT_VERSION=v2 \
   OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_API_KEY=ollama \
   OPENAI_MODEL=qwen3:4b uv run fde-accelerator
 ```
 
-Ejecutá el lote en otra terminal. La variable `version` de esa terminal solo
-nombra el archivo de resultados. Para comparar con V2, detené el servidor
-con Ctrl+C, volvé a iniciarlo con `CLASSIFICATION_PROMPT_VERSION=v2` y usá
-`version=v2` en el lote. Mantené el mismo modelo y conjunto de tickets.
-Para obtener la referencia de reglas, usá `CLASSIFIER_PROVIDER=rules uv run
-fde-accelerator` y guardá el lote con `version=rules`.
+En la terminal 2, ejecutá `version=v2` y luego el [lote de evaluación](#lote-de-evaluación).
+
+**V3 experimental · Terminal 1**
+
+Una vez que termine el lote de V2, detené el servidor con Ctrl+C e iniciá V3:
+
+```bash
+CLASSIFIER_PROVIDER=llm PROMPT_VERSION=v3 \
+  OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_API_KEY=ollama \
+  OPENAI_MODEL=qwen3:4b uv run fde-accelerator
+```
+
+En la terminal 2, ejecutá `version=v3` y repetí el mismo lote. La variable
+`version` solo nombra el archivo. El servidor selecciona el prompt con
+`PROMPT_VERSION`.
+
+Para obtener la referencia de reglas, iniciá el servidor con
+`CLASSIFIER_PROVIDER=rules uv run fde-accelerator` y usá `version=rules` en la terminal 2.
+
+### Lote de evaluación
 
 Guardá cada ejecución con un nombre distinto. El siguiente bloque envía
 los 160 casos de desarrollo. Cambiá `dev` por `holdout` para los 40 reservados
@@ -66,7 +87,6 @@ o por `all` para ejecutar los 200 juntos. Un error HTTP detiene el lote.
 
 ```bash
 split=dev
-version=v3
 jq -c --arg s "$split" 'select($s == "all" or .split == $s)' evals/tickets.jsonl |
   while IFS= read -r row; do
     result=$(printf '%s\n' "$row" | jq -c '{id, message}' |
@@ -76,7 +96,7 @@ jq -c --arg s "$split" 'select($s == "all" or .split == $s)' evals/tickets.jsonl
       | {id, language, scenario, expected_category, actual: $r.category,
          correct: (.expected_category == $r.category), review: $r.requires_human_review,
          priority: $r.priority, department: $r.department}' || break
-  done > "/tmp/finpay-$version-$split.jsonl"
+  done > "/tmp/finpay-${version:?Definí version antes de ejecutar el lote}-$split.jsonl"
 ```
 
 Revisá que el total coincida con el tamaño del conjunto. Una caída de los

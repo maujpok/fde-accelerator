@@ -1,3 +1,13 @@
-from .prompts import PROMPTS
+from .prompts import (
+    CLASSIFICATION_PROMPT_V1,
+    CLASSIFICATION_PROMPT_V2,
+    CLASSIFICATION_PROMPT_V3,
+    PROMPTS,
+)
 
-__all__ = ["PROMPTS"]
+__all__ = [
+    "CLASSIFICATION_PROMPT_V1",
+    "CLASSIFICATION_PROMPT_V2",
+    "CLASSIFICATION_PROMPT_V3",
+    "PROMPTS",
+]
