@@ -10,12 +10,19 @@ from fde_accelerator.dependencies import (
     get_ticket_classifier,
 )
 from fde_accelerator.llm_classifier import LLMTicketClassifier
+from fde_accelerator.models import Ticket
+from fde_accelerator.prompts import (
+    classification_prompt_v1,
+    classification_prompt_v2,
+    classification_prompt_v3,
+)
 
 
 @pytest.fixture(autouse=True)
 def openai_client(monkeypatch):
     for name in (
         "CLASSIFIER_PROVIDER",
+        "CLASSIFICATION_PROMPT_VERSION",
         "OPENAI_API_KEY",
         "OPENAI_MODEL",
         "OPENAI_BASE_URL",
@@ -37,9 +44,44 @@ def llm_env(monkeypatch):
 
 @pytest.mark.parametrize("provider", [None, "rules"])
 def test_rules_need_no_credentials(provider, monkeypatch, openai_client):
+    monkeypatch.setenv("CLASSIFICATION_PROMPT_VERSION", "unused")
     if provider is not None:
         monkeypatch.setenv("CLASSIFIER_PROVIDER", provider)
     assert isinstance(get_ticket_classifier(), RuleBasedTicketClassifier)
+    openai_client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        (None, classification_prompt_v3.CLASSIFICATION_PROMPT),
+        ("v1", classification_prompt_v1.CLASSIFICATION_PROMPT),
+        (" V2 ", classification_prompt_v2.CLASSIFICATION_PROMPT),
+        ("v3", classification_prompt_v3.CLASSIFICATION_PROMPT),
+    ],
+)
+def test_llm_sends_selected_prompt(
+    llm_env, monkeypatch, openai_client, version, expected
+):
+    if version is not None:
+        monkeypatch.setenv("CLASSIFICATION_PROMPT_VERSION", version)
+    create = openai_client.return_value.responses.create
+    create.return_value.output_text = '{"intents":["billing"]}'
+    ticket = Ticket(id=1, message="My subscription was billed twice.")
+
+    get_ticket_classifier().classify(ticket)
+
+    assert create.call_args.kwargs["instructions"] == expected
+    assert create.call_args.kwargs["input"] == ticket.message
+
+
+@pytest.mark.parametrize("version", ["", "   ", "v99"])
+def test_llm_rejects_invalid_prompt_before_creating_client(
+    llm_env, monkeypatch, openai_client, version
+):
+    monkeypatch.setenv("CLASSIFICATION_PROMPT_VERSION", version)
+    with pytest.raises(ValueError, match="CLASSIFICATION_PROMPT_VERSION"):
+        get_ticket_classifier()
     openai_client.assert_not_called()
 
 
@@ -77,8 +119,11 @@ def test_llm_reuses_client_for_same_connection(llm_env, monkeypatch, openai_clie
     assert first.model == "test-model"
 
     monkeypatch.setenv("OPENAI_MODEL", "second-model")
+    monkeypatch.setenv("CLASSIFICATION_PROMPT_VERSION", "v1")
     second = get_ticket_classifier()
     assert second.client is first.client
+    assert first.prompt == classification_prompt_v3.CLASSIFICATION_PROMPT
+    assert second.prompt == classification_prompt_v1.CLASSIFICATION_PROMPT
     assert second.model == "second-model"
     openai_client.assert_called_once_with(
         api_key="test-key", base_url=None, timeout=30.0, max_retries=0

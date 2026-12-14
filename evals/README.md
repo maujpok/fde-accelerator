@@ -44,9 +44,21 @@ jq -c 'select(.id == 28) | {id, message}' evals/tickets.jsonl |
 
 ## Comparar versiones
 
-Antes de ejecutar el lote, verificá el proveedor del servidor. Para trabajar
-sin cargos, usá `rules` o el modelo local en Ollama. Cada ticket genera una
-solicitud HTTP. Usá el mismo modelo y el mismo conjunto para ambas versiones.
+Con Ollama abierto y `qwen3:4b` instalado, elegí la versión **al arrancar
+FastAPI**. Por ejemplo, para probar V3 en el puerto 8000:
+
+```bash
+CLASSIFIER_PROVIDER=llm CLASSIFICATION_PROMPT_VERSION=v2 \
+  OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_API_KEY=ollama \
+  OPENAI_MODEL=qwen3:4b uv run fde-accelerator
+```
+
+Ejecutá el lote en otra terminal. La variable `version` de esa terminal solo
+nombra el archivo de resultados. Para comparar con V2, detené el servidor
+con Ctrl+C, volvé a iniciarlo con `CLASSIFICATION_PROMPT_VERSION=v2` y usá
+`version=v2` en el lote. Mantené el mismo modelo y conjunto de tickets.
+Para obtener la referencia de reglas, usá `CLASSIFIER_PROVIDER=rules uv run
+fde-accelerator` y guardá el lote con `version=rules`.
 
 Guardá cada ejecución con un nombre distinto. El siguiente bloque envía
 los 160 casos de desarrollo. Cambiá `dev` por `holdout` para los 40 reservados

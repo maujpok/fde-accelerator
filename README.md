@@ -44,10 +44,28 @@ For example, with Ollama running locally and `qwen3:4b` installed:
 
 ```dotenv
 CLASSIFIER_PROVIDER=llm
+CLASSIFICATION_PROMPT_VERSION=v2
 OPENAI_BASE_URL=http://localhost:11434/v1
 OPENAI_API_KEY=ollama
 OPENAI_MODEL=qwen3:4b
 ```
+
+### Choosing a prompt
+
+The LLM provider reads `CLASSIFICATION_PROMPT_VERSION` when resolving the
+classifier. The rules provider ignores it.
+
+| Value | Instructions |
+| --- | --- |
+| `v1` | Identify the customer's intents. |
+| `v2` | Add fraud detection and distinguish unauthorized payments from billing disputes. |
+| `v3` (default) | Also consider negation, hypothetical situations and resolved incidents. |
+
+Omitting the variable keeps the previous V3 behavior. Empty or unknown
+versions raise a configuration error before client creation. To add another
+version, create a module in `src/fde_accelerator/prompts/` and register its
+prompt text in `prompts/prompts.py`. See the [evaluation guide](evals/README.md)
+to compare versions on the same synthetic tickets.
 
 The classifier checks the settings when FastAPI resolves the dependency.
 An unknown provider or invalid configuration raises an error. The LLM client

@@ -4,8 +4,8 @@ from openai import APIError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from fde_accelerator.classifier import Intent, classify_ticket
+from fde_accelerator.config import get_classification_prompt
 from fde_accelerator.models import Category, Classification, Ticket
-from fde_accelerator.prompts import CLASSIFICATION_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -15,14 +15,15 @@ class IntentPrediction(BaseModel, extra="forbid"):
 
 
 class LLMTicketClassifier:
-    def __init__(self, client: OpenAI, model: str):
+    def __init__(self, client: OpenAI, model: str, *, prompt: str | None = None):
         self.client = client
         self.model = model
+        self.prompt = get_classification_prompt() if prompt is None else prompt
 
     def _predict_intents(self, ticket: Ticket) -> tuple[Intent, ...]:
         response = self.client.responses.create(
             model=self.model,
-            instructions=CLASSIFICATION_PROMPT,
+            instructions=self.prompt,
             input=ticket.message,
             max_output_tokens=128,
             store=False,

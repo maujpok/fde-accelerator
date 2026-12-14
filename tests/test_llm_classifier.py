@@ -19,7 +19,7 @@ def client():
 
 @pytest.fixture
 def classifier(client) -> LLMTicketClassifier:
-    return LLMTicketClassifier(client=client, model="test-model")
+    return LLMTicketClassifier(client=client, model="test-model", prompt="Test prompt")
 
 
 @pytest.mark.parametrize(
@@ -50,6 +50,7 @@ def test_intent_selects_business_rule(
     )
     client.responses.create.assert_called_once()
     request = client.responses.create.call_args.kwargs
+    assert request["instructions"] == "Test prompt"
     assert request["input"] == ticket.message
     assert request["model"] == "test-model"
     assert request["store"] is False

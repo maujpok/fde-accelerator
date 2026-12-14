@@ -7,6 +7,7 @@ from openai import OpenAI
 from pydantic import HttpUrl, ValidationError
 
 from fde_accelerator.classifier import classify_ticket
+from fde_accelerator.config import get_classification_prompt, get_classifier_provider
 from fde_accelerator.llm_classifier import LLMTicketClassifier
 from fde_accelerator.models import Classification, Ticket
 
@@ -40,14 +41,10 @@ def _get_client(api_key: str, base_url: str | None) -> OpenAI:
 
 
 def get_ticket_classifier() -> TicketClassifier:
-    provider = os.getenv("CLASSIFIER_PROVIDER", "rules").strip().lower()
-    if provider == "rules":
+    if get_classifier_provider() == "rules":
         return RuleBasedTicketClassifier()
-    if provider != "llm":
-        raise ValueError(
-            f"Unknown CLASSIFIER_PROVIDER {provider!r}. Expected 'rules' or 'llm'."
-        )
 
+    prompt = get_classification_prompt()
     api_key = _required_setting("OPENAI_API_KEY")
     model = _required_setting("OPENAI_MODEL")
     base_url = os.getenv("OPENAI_BASE_URL")
@@ -59,4 +56,6 @@ def get_ticket_classifier() -> TicketClassifier:
                 "OPENAI_BASE_URL must be a valid HTTP or HTTPS URL"
             ) from None
 
-    return LLMTicketClassifier(client=_get_client(api_key, base_url), model=model)
+    return LLMTicketClassifier(
+        client=_get_client(api_key, base_url), model=model, prompt=prompt
+    )
