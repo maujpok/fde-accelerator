@@ -33,7 +33,6 @@ def get_classifier_provider() -> str:
 
 
 def get_prompt_version(override: str | None = None) -> str:
-    # Existing Day 3 .env files used the longer name.
     if override is None:
         override = os.getenv("PROMPT_VERSION")
     if override is None:

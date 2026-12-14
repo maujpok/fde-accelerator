@@ -58,6 +58,7 @@ class LLMTicketClassifier:
         intents: tuple[Intent, ...] = ()
         reason: str | None = None
         start = perf_counter()
+        elapsed = 0.0
         try:
             try:
                 response = self._request(ticket)
