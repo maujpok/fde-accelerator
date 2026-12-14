@@ -11,12 +11,6 @@ Intent = Literal[
     "address_update",
     "unknown",
 ]
-Department = Literal[
-    "Finance",
-    "Engineering",
-    "Support",
-    "General",
-]
 
 
 @dataclass(frozen=True)
@@ -36,7 +30,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("someone stole my credit card", "i found an unauthorized transaction"),
         category="fraud",
         priority="critical",
-        department="Finance",
+        department="finance",
         requires_human_review=True,
     ),
     Rule(
@@ -44,7 +38,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("my application crashes",),
         category="technical",
         priority="high",
-        department="Engineering",
+        department="engineering",
         requires_human_review=True,
     ),
     Rule(
@@ -52,7 +46,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("i cannot log into my account",),
         category="technical",
         priority="high",
-        department="Support",
+        department="support",
         requires_human_review=False,
     ),
     Rule(
@@ -60,7 +54,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("i was charged twice",),
         category="billing",
         priority="medium",
-        department="Finance",
+        department="finance",
         requires_human_review=True,
     ),
     Rule(
@@ -68,7 +62,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("how can i update my address",),
         category="general",
         priority="low",
-        department="Support",
+        department="support",
         requires_human_review=False,
     ),
 )
@@ -79,7 +73,7 @@ FALLBACK = Rule(
     phrases=(),
     category="general",
     priority="medium",
-    department="Support",
+    department="support",
     requires_human_review=True,
 )
 

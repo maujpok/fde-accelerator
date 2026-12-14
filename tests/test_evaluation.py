@@ -247,69 +247,63 @@ def test_invalid_data_is_rejected_before_model_use(
     assert error.value.code == 2
     sdk.assert_not_called()
 
-def test_my_custom_metrics():
+
+def test_fraud_metrics_when_multiple_frauds_are_misclassified():
     rows = [
         {
-            "group": "group1",
-            "duplicate_of": None,
+            "category": "fraud",
             "expected_category": "fraud",
-            "correct": True,
-            "classification_ms": 100.0,
-            "inference_ms": 50.0,
-            "fallback_reason": None,
-            "usage": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
         },
         {
-            "group": "group1",
-            "duplicate_of": None,
+            "category": "billing",
             "expected_category": "fraud",
-            "correct": False,
-            "classification_ms": 120.0,
-            "inference_ms": 60.0,
-            "fallback_reason": "unknown_intent",
-            "usage": {"input_tokens": 8, "output_tokens": 4, "total_tokens": 12},
         },
         {
-            "group": "group2",
-            "duplicate_of": None,
+            "category": "billing",
             "expected_category": "billing",
-            "correct": True,
-            "classification_ms": 90.0,
-            "inference_ms": 45.0,
-            "fallback_reason": None,
-            "usage": {"input_tokens": 12, "output_tokens": 6, "total_tokens": 18},
         },
         {
-            "group": "group2",
-            "duplicate_of": None,
+            "category": "general",
             "expected_category": "general",
-            "correct": False,
-            "classification_ms": 110.0,
-            "inference_ms": 55.0,
-            "fallback_reason": "unknown_intent",
-            "usage": {"input_tokens": 9, "output_tokens": 3, "total_tokens": 12},
+        },
+        {
+            "category": "general",
+            "expected_category": "fraud",
         },
     ]
 
     scores = calculate_metrics(rows)
 
-    print(scores)
+    assert scores["accuracy"] == pytest.approx(0.6)
+    assert scores["fraud_recall"] == pytest.approx(1 / 3)
+    assert scores["confusion_matrix"]["fraud"]["billing"] == 1
+    assert scores["confusion_matrix"]["fraud"]["general"] == 1
+    assert scores["per_class"]["fraud"]["false_negative_rate"] == pytest.approx(2 / 3)
 
-    # Assert that the scores dictionary contains the expected keys and values
-    # Assert that accuracy is present and valid
-    assert "accuracy" in scores
-    assert isinstance(scores["accuracy"], float)
-    assert 0.0 <= scores["accuracy"] <= 1.0
-    # Assert fraud recall
-    assert "fraud_recall" in scores
-    assert isinstance(scores["fraud_recall"], float)
-    assert 0.0 <= scores["fraud_recall"] <= 1.0
-    # Assert false negative rate
-    assert "fraud_false_negative_rate" in scores
-    assert isinstance(scores["fraud_false_negative_rate"], float)
-    assert 0.0 <= scores["fraud_false_negative_rate"] <= 1.0
 
-    # Assert that estimated cost is present and valid
-    assert "estimated_cost_usd" in scores
-    assert isinstance(scores["estimated_cost_usd"], (int, float))
-    assert scores["estimated_cost_usd"] >= 0.0
+def test_without_fraud_rows():
+    rows = [
+        {
+            "category": "fraud",
+            "expected_category": "billing",
+        },
+        {
+            "category": "general",
+            "expected_category": "general",
+        },
+        {
+            "category": "technical",
+            "expected_category": "technical",
+        },
+        {
+            "category": "billing",
+            "expected_category": "general",
+        },
+    ]
+
+    scores = calculate_metrics(rows)
+
+    assert scores["accuracy"] == pytest.approx(0.5)
+    assert scores["fraud_recall"] == pytest.approx(0.0)
+    assert scores["confusion_matrix"]["fraud"]["fraud"] == 0
+    assert scores["per_class"]["fraud"]["false_negative_rate"] == pytest.approx(0.0)
