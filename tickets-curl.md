@@ -49,3 +49,55 @@ curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
 - Rules: general
 - LLM: general
 ```
+
+---
+
+```bash
+curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
+  --json @- -w '\n' <<'EOF'
+{"id": 11, "message": "I don't recognize this transaction."}
+EOF
+```
+
+- Rules: general
+- LLM: fraud
+
+```bash
+curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
+  --json '{"id":12,"message":"My bank statement shows payments I never authorized."}' -w '\n'
+```
+
+- Rules: general
+- LLM: fraud
+
+```bash
+curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
+  --json '{"id":13,"message":"Someone is using my debit card without permission."}' -w '\n'
+```
+
+- Rules: general
+- LLM: fraud
+
+```bash
+curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
+  --json '{"id":14,"message":"I bought one product but was charged for two."}' -w '\n'
+```
+
+- Rules: general
+- LLM: billing
+
+```bash
+curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
+  --json '{"id":15,"message":"I was charged more than the advertised price."}' -w '\n'
+```
+
+- Rules: general
+- LLM: billing
+
+```bash
+curl -sS --fail-with-body "http://localhost:8000/tickets/classify" \
+  --json '{"id":16,"message":"I cannot log in after resetting my password."}' -w '\n'
+```
+
+- Rules: general
+- LLM: technical
