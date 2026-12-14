@@ -4,7 +4,18 @@ from typing import Literal
 from fde_accelerator.models import Category, Classification, Priority, Ticket
 
 Intent = Literal[
-    "fraud", "app_crash", "login_issue", "billing", "address_update", "unknown"
+    "fraud",
+    "app_crash",
+    "login_issue",
+    "billing",
+    "address_update",
+    "unknown",
+]
+Department = Literal[
+    "Finance",
+    "Engineering",
+    "Support",
+    "General",
 ]
 
 
@@ -25,7 +36,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("someone stole my credit card", "i found an unauthorized transaction"),
         category="fraud",
         priority="critical",
-        department="finance",
+        department="Finance",
         requires_human_review=True,
     ),
     Rule(
@@ -33,7 +44,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("my application crashes",),
         category="technical",
         priority="high",
-        department="engineering",
+        department="Engineering",
         requires_human_review=True,
     ),
     Rule(
@@ -41,7 +52,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("i cannot log into my account",),
         category="technical",
         priority="high",
-        department="support",
+        department="Support",
         requires_human_review=False,
     ),
     Rule(
@@ -49,7 +60,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("i was charged twice",),
         category="billing",
         priority="medium",
-        department="finance",
+        department="Finance",
         requires_human_review=True,
     ),
     Rule(
@@ -57,7 +68,7 @@ RULES: tuple[Rule, ...] = (
         phrases=("how can i update my address",),
         category="general",
         priority="low",
-        department="support",
+        department="Support",
         requires_human_review=False,
     ),
 )
@@ -68,7 +79,7 @@ FALLBACK = Rule(
     phrases=(),
     category="general",
     priority="medium",
-    department="support",
+    department="Support",
     requires_human_review=True,
 )
 
