@@ -13,3 +13,6 @@ wheels/
 
 # Environment variables
 .env
+
+# Local evaluation reports
+/evals/results/
