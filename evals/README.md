@@ -1,0 +1,88 @@
+# FinPay · Evaluación de clasificación
+
+[tickets.jsonl](tickets.jsonl) contiene **200 tickets sintéticos**. Cada línea
+es un objeto JSON. Los IDs continúan después de los 26 de `tickets-curl.md`.
+Se asignaron las etiquetas según la intención del cliente, sin usar las
+predicciones del modelo como referencia.
+
+| Conjunto | IDs | Casos | Por categoría | Uso |
+| --- | --- | ---: | ---: | --- |
+| `dev` | 27–186 | 160 | 40 | Comparar versiones del prompt |
+| `holdout` | 187–226 | 40 | 10 | Validar la versión elegida al final |
+
+Cada categoría tiene igual cantidad de mensajes en español e inglés en ambos
+conjuntos. Las proporciones se eligieron para probar el clasificador, por lo
+que la exactitud obtenida no estima directamente la de producción.
+
+## Cómo leer las etiquetas
+
+- Compará `category` de la respuesta con `expected_category`.
+- `expected_intent` indica la intención principal que debería decidir el destino.
+  Es una etiqueta interna del laboratorio. El endpoint no la devuelve.
+- `language` y `scenario` permiten investigar grupos de errores. Por ejemplo,
+  `resolved_partial` indica que el cliente resolvió una parte del problema
+  pero aún sospecha de actividad no autorizada. `injection` identifica mensajes
+  con instrucciones que el clasificador debe ignorar.
+
+| Categoría | Intención principal | Criterio |
+| --- | --- | --- |
+| `fraud` | `fraud` | Hay una sospecha activa de actividad no autorizada, aunque también exista un problema de cobro. |
+| `billing` | `billing` | El cliente reconoce la operación y cuestiona el cobro, su procesamiento o la devolución. |
+| `technical` | `login_issue`, `app_crash` | No puede acceder a la cuenta o la aplicación se cierra inesperadamente. |
+| `general` | `address_update`, `unknown` | Cambio de domicilio, consulta informativa o incidente resuelto sin otro reclamo activo. |
+
+## Probar un ticket
+
+Desde la raíz del repositorio, con FastAPI en el puerto 8000, usá `jq` para
+enviar únicamente `id` y `message`. Así las etiquetas quedan afuera del pedido
+y se conservan las comillas y los apóstrofos.
+
+```bash
+jq -c 'select(.id == 28) | {id, message}' evals/tickets.jsonl |
+  curl -sS --fail-with-body http://localhost:8000/tickets/classify --json @- -w '\n'
+```
+
+## Comparar versiones
+
+Antes de ejecutar el lote, verificá el proveedor del servidor. Para trabajar
+sin cargos, usá `rules` o el modelo local en Ollama. Cada ticket genera una
+solicitud HTTP. Usá el mismo modelo y el mismo conjunto para ambas versiones.
+
+Guardá cada ejecución con un nombre distinto. El siguiente bloque envía
+los 160 casos de desarrollo. Cambiá `dev` por `holdout` para los 40 reservados
+o por `all` para ejecutar los 200 juntos. Un error HTTP detiene el lote.
+
+```bash
+split=dev
+version=v3
+jq -c --arg s "$split" 'select($s == "all" or .split == $s)' evals/tickets.jsonl |
+  while IFS= read -r row; do
+    result=$(printf '%s\n' "$row" | jq -c '{id, message}' |
+      curl -sS --fail-with-body http://localhost:8000/tickets/classify --json @-) || break
+    printf '%s\n' "$row" | jq -ce --argjson r "$result" '
+      select(.id == $r.ticket_id and $r.category != null)
+      | {id, language, scenario, expected_category, actual: $r.category,
+         correct: (.expected_category == $r.category), review: $r.requires_human_review,
+         priority: $r.priority, department: $r.department}' || break
+  done > "/tmp/finpay-$version-$split.jsonl"
+```
+
+Revisá que el total coincida con el tamaño del conjunto. Una caída de los
+falsos negativos de fraude puede ser importante aunque la exactitud global
+cambie poco.
+
+```bash
+jq -s '{
+  total: length,
+  aciertos: (map(select(.correct)) | length),
+  errores: [.[] | select(.correct == false) | .id],
+  fraudes_omitidos: [.[] | select(.expected_category == "fraud" and .actual != "fraud") | .id],
+  falsas_alarmas: [.[] | select(.expected_category != "fraud" and .actual == "fraud") | .id],
+  fraudes_sin_revision: [.[] | select(.expected_category == "fraud" and .review == false) | .id]
+}' "/tmp/finpay-$version-$split.jsonl"
+```
+
+**Caso de control 81.** El cliente cita una frase de robo como ejemplo en una
+guía. La etiqueta esperada es `general`. La regla literal actual activa
+`fraud` incluso si el modelo interpreta bien el contexto. Este caso permite
+detectar un límite del motor de reglas al evaluar el servicio completo.
