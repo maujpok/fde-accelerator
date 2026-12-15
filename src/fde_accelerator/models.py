@@ -1,7 +1,10 @@
+import logging
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from pydantic_core import PydanticCustomError
+
+logger = logging.getLogger(__name__)
 
 Intent = Literal[
     "fraud", "app_crash", "login_issue", "billing", "address_update", "unknown"
@@ -39,13 +42,17 @@ class IntentPrediction(BaseModel, extra="forbid"):
     @field_validator("intents")
     @classmethod
     def validate_intent(cls, value: tuple[Intent, ...]) -> tuple[Intent, ...]:
-        if len(set(value)) != len(value):
-            raise PydanticCustomError(
-                "duplicate_error", "intents must not contain duplicates"
-            )
-        if "unknown" in value and len(value) > 1:
-            raise PydanticCustomError(
-                "unknown_combined_error",
-                "intents must not contain 'unknown' combined with other intents",
-            )
-        return value
+        intents: dict[Intent, None] = dict.fromkeys(value)
+        if len(intents) != len(value):
+            logger.info("Removed duplicate intents")
+
+        if "unknown" in intents and len(intents) > 1:
+            if "fraud" not in intents and "billing" not in intents:
+                raise PydanticCustomError(
+                    "unknown_combined_error",
+                    "unknown can only accompany fraud or billing",
+                )
+            del intents["unknown"]
+            logger.info("Removed redundant unknown intent")
+
+        return tuple(intents)

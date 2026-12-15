@@ -1,4 +1,5 @@
 import json
+import logging
 from unittest.mock import Mock
 
 import httpx2
@@ -24,29 +25,40 @@ def classifier(client) -> LLMTicketClassifier:
 
 
 @pytest.mark.parametrize(
-    "intents",
+    ("intents", "expected"),
     [
-        pytest.param(["fraud"], id="fraud"),
-        pytest.param(["unknown"], id="unknown-alone"),
-        pytest.param(["fraud", "billing"], id="multiple-intents"),
+        (["fraud"], ("fraud",)),
+        (["unknown"], ("unknown",)),
+        (["fraud", "billing"], ("fraud", "billing")),
+        (["fraud", "fraud"], ("fraud",)),
+        (["billing", "billing"], ("billing",)),
+        (["login_issue", "login_issue"], ("login_issue",)),
+        (["unknown", "unknown"], ("unknown",)),
+        (["fraud", "unknown"], ("fraud",)),
+        (["billing", "unknown"], ("billing",)),
+        (["unknown", "billing"], ("billing",)),
+        (["fraud", "billing", "unknown"], ("fraud", "billing")),
+        (["billing", "unknown", "fraud", "billing"], ("billing", "fraud")),
     ],
 )
-def test_valid_intents(intents):
+def test_valid_intents(intents, expected):
     prediction = IntentPrediction(intents=intents)
 
-    assert prediction.intents == tuple(intents)
+    assert prediction.intents == expected
 
 
 @pytest.mark.parametrize(
     ("intents", "error_type"),
     [
         pytest.param([], "too_short", id="empty"),
-        pytest.param(["fraud", "fraud"], "duplicate_error", id="duplicate"),
-        pytest.param(["fraud", "unknown"], "unknown_combined_error", id="unknown-last"),
         pytest.param(
-            ["unknown", "billing"], "unknown_combined_error", id="unknown-first"
+            ["login_issue", "unknown"], "unknown_combined_error", id="unknown-last"
+        ),
+        pytest.param(
+            ["unknown", "app_crash"], "unknown_combined_error", id="unknown-first"
         ),
         pytest.param(["security"], "literal_error", id="unsupported-intent"),
+        pytest.param(["fraud", "security"], "literal_error", id="invalid-with-fraud"),
     ],
 )
 def test_invalid_intents(intents, error_type):
@@ -56,6 +68,25 @@ def test_invalid_intents(intents, error_type):
     error = exc_info.value.errors()[0]
     assert error["loc"][0] == "intents"
     assert error["type"] == error_type
+
+
+def test_normalization_preserves_fraud_without_fallback(classifier, client, caplog):
+    client.responses.create.return_value.output_text = (
+        '{"intents": ["billing", "fraud", "unknown", "fraud"]}'
+    )
+    ticket = Ticket(id=8, message="There are purchases on my card that I never made.")
+
+    with caplog.at_level(logging.INFO, logger="fde_accelerator.models"):
+        result = classifier.classify_with_details(ticket)
+
+    assert result.fallback_reason is None
+    assert result.classification.category == "fraud"
+    assert result.classification.priority == "critical"
+    assert result.classification.requires_human_review is True
+    assert caplog.messages == [
+        "Removed duplicate intents",
+        "Removed redundant unknown intent",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -246,8 +277,9 @@ def test_llm_classifier_works_as_fastapi_dependency(monkeypatch, classifier, cli
     ("output", "expected_reason"),
     [
         ('{"intents": []}', "too_short"),
-        ('{"intents": ["fraud", "fraud"]}', "duplicate_error"),
-        ('{"intents": ["fraud", "unknown"]}', "unknown_combined_error"),
+        ('{"intents": ["fraud", "security"]}', "literal_error"),
+        ('{"intents": ["login_issue", "unknown"]}', "unknown_combined_error"),
+        ('{"intents": ["fraud"], "priority": "low"}', "extra_forbidden"),
         ("not JSON", "json_invalid"),
     ],
 )
