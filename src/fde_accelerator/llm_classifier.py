@@ -69,9 +69,16 @@ class LLMTicketClassifier:
                     response.output_text
                 ).intents
 
-        except (APIError, ValidationError) as exc:
+        except APIError as exc:
             reason = type(exc).__name__
-            logger.warning("Using ticket rules with human review after %s", reason)
+            self._log_exc_reason(reason)
+        except ValidationError as exc:
+            reason = exc.errors(
+                include_url=False,
+                include_context=False,
+                include_input=False,
+            )[0]["type"]
+            self._log_exc_reason(reason)
 
         result = classify_ticket(ticket, intents=intents)
         if not intents or "unknown" in intents:
@@ -80,3 +87,6 @@ class LLMTicketClassifier:
 
     def predict_category(self, ticket: Ticket) -> Category:
         return self.classify(ticket).category
+
+    def _log_exc_reason(self, reason: str) -> None:
+        logger.warning("Using ticket rules with human review after %s", reason)
