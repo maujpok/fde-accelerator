@@ -5,11 +5,12 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from openai import APIConnectionError, APITimeoutError
+from pydantic import ValidationError
 
 from fde_accelerator.api import app
 from fde_accelerator.dependencies import TicketClassifier, get_ticket_classifier
 from fde_accelerator.llm_classifier import LLMTicketClassifier
-from fde_accelerator.models import Classification, Ticket
+from fde_accelerator.models import Classification, IntentPrediction, Ticket
 
 
 @pytest.fixture
@@ -20,6 +21,41 @@ def client():
 @pytest.fixture
 def classifier(client) -> LLMTicketClassifier:
     return LLMTicketClassifier(client=client, model="test-model", prompt="Test prompt")
+
+
+@pytest.mark.parametrize(
+    "intents",
+    [
+        pytest.param(["fraud"], id="fraud"),
+        pytest.param(["unknown"], id="unknown-alone"),
+        pytest.param(["fraud", "billing"], id="multiple-intents"),
+    ],
+)
+def test_valid_intents(intents):
+    prediction = IntentPrediction(intents=intents)
+
+    assert prediction.intents == tuple(intents)
+
+
+@pytest.mark.parametrize(
+    ("intents", "error_type"),
+    [
+        pytest.param([], "too_short", id="empty"),
+        pytest.param(["fraud", "fraud"], "duplicate_error", id="duplicate"),
+        pytest.param(["fraud", "unknown"], "unknown_combined_error", id="unknown-last"),
+        pytest.param(
+            ["unknown", "billing"], "unknown_combined_error", id="unknown-first"
+        ),
+        pytest.param(["security"], "literal_error", id="unsupported-intent"),
+    ],
+)
+def test_invalid_intents(intents, error_type):
+    with pytest.raises(ValidationError) as exc_info:
+        IntentPrediction(intents=intents)
+
+    error = exc_info.value.errors()[0]
+    assert error["loc"][0] == "intents"
+    assert error["type"] == error_type
 
 
 @pytest.mark.parametrize(

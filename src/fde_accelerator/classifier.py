@@ -1,11 +1,6 @@
 from dataclasses import dataclass
-from typing import Literal
 
-from fde_accelerator.models import Category, Classification, Priority, Ticket
-
-Intent = Literal[
-    "fraud", "app_crash", "login_issue", "billing", "address_update", "unknown"
-]
+from fde_accelerator.models import Category, Classification, Intent, Priority, Ticket
 
 
 @dataclass(frozen=True)
