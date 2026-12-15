@@ -2,6 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from fde_accelerator.classifier import Intent
+
 Category = Literal["billing", "technical", "fraud", "general"]
 Priority = Literal["low", "medium", "high", "critical"]
 
@@ -27,3 +29,7 @@ class Classification(BaseModel):
     priority: Priority
     department: str
     requires_human_review: bool
+
+
+class IntentPrediction(BaseModel, extra="forbid"):
+    intents: tuple[Intent, ...]

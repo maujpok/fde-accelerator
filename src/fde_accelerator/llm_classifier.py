@@ -4,17 +4,13 @@ from time import perf_counter
 
 from openai import APIError, OpenAI
 from openai.types.responses import Response, ResponseUsage
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from fde_accelerator.classifier import Intent, classify_ticket
 from fde_accelerator.config import get_classification_prompt
-from fde_accelerator.models import Category, Classification, Ticket
+from fde_accelerator.models import Category, Classification, IntentPrediction, Ticket
 
 logger = logging.getLogger(__name__)
-
-
-class IntentPrediction(BaseModel, extra="forbid"):
-    intents: tuple[Intent, ...]
 
 
 @dataclass(frozen=True)
@@ -58,6 +54,7 @@ class LLMTicketClassifier:
         intents: tuple[Intent, ...] = ()
         reason: str | None = None
         start = perf_counter()
+        elapsed = 0.0
         try:
             try:
                 response = self._request(ticket)
