@@ -240,3 +240,25 @@ def test_llm_classifier_works_as_fastapi_dependency(monkeypatch, classifier, cli
         "department": "support",
         "requires_human_review": False,
     }
+
+
+@pytest.mark.parametrize(
+    ("output", "expected_reason"),
+    [
+        ('{"intents": []}', "too_short"),
+        ('{"intents": ["fraud", "fraud"]}', "duplicate_error"),
+        ('{"intents": ["fraud", "unknown"]}', "unknown_combined_error"),
+        ("not JSON", "json_invalid"),
+    ],
+)
+def test_validation_failure_reports_specific_reason(
+    classifier, client, output, expected_reason
+):
+    client.responses.create.return_value.output_text = output
+    ticket = Ticket(id=8, message="I cannot log into my account")
+
+    result = classifier.classify_with_details(ticket)
+    assert result.classification.requires_human_review is True
+    assert result.fallback_reason == expected_reason
+    assert result.classification.category == "technical"
+    assert result.classification.priority == "high"
