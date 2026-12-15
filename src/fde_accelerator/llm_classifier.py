@@ -68,8 +68,7 @@ class LLMTicketClassifier:
                 intents = IntentPrediction.model_validate_json(
                     response.output_text
                 ).intents
-                if not intents:
-                    reason = "empty_intents"
+
         except (APIError, ValidationError) as exc:
             reason = type(exc).__name__
             logger.warning("Using ticket rules with human review after %s", reason)
