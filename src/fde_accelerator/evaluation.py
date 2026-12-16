@@ -168,4 +168,3 @@ def evaluate(
         ),
         "results": rows,
     }
-
