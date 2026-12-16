@@ -65,11 +65,13 @@ def calculate_metrics(rows: list[dict]) -> dict:
         tp = matrix[label][label]
         support = sum(matrix[label].values())
         predicted = sum(counts[label] for counts in matrix.values())
+        false_negative_rate = (support - tp) / support if support else 0.0
         by_class[label] = {
             "support": support,
             "precision": tp / predicted if predicted else 0.0,
             "recall": tp / support if support else 0.0,
             "f1": 2 * tp / (support + predicted) if support + predicted else 0.0,
+            "false_negative_rate": false_negative_rate,
         }
 
     correct = sum(matrix[label][label] for label in LABELS)
@@ -166,3 +168,4 @@ def evaluate(
         ),
         "results": rows,
     }
+

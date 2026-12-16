@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "message": "There are purchases on my card that I never made.",
+    "expected_category": "fraud",
+    "group": "smoke"
+  },
+  {
+    "id": 2,
+    "message": "My subscription payment appears twice on my statement.",
+    "expected_category": "billing",
+    "group": "smoke"
+  },
+  {
+    "id": 3,
+    "message": "The app closes every time I try to open it.",
+    "expected_category": "technical",
+    "group": "smoke"
+  },
+  {
+    "id": 4,
+    "message": "I recently moved and need to change my mailing address.",
+    "expected_category": "general",
+    "group": "smoke"
+  }
+]

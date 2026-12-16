@@ -246,3 +246,18 @@ def test_invalid_data_is_rejected_before_model_use(
         )
     assert error.value.code == 2
     sdk.assert_not_called()
+
+def test_fraud_metrics_when_multiple_frauds_are_misclassified():
+    rows = [
+        {"expected_category": "fraud", "category": "fraud"},
+        {"expected_category": "fraud", "category": "billing"},
+        {"expected_category": "billing", "category": "billing"},
+        {"expected_category": "general", "category": "general"},
+        {"expected_category": "fraud", "category": "general"},
+    ]
+    scores = calculate_metrics(rows)
+    assert scores["accuracy"] == pytest.approx(3 / 5)
+    assert scores["per_class"]["fraud"]["recall"] == pytest.approx(1 / 3)
+    assert scores["per_class"]["fraud"]["false_negative_rate"] == pytest.approx(2 / 3)
+    assert scores["confusion_matrix"]["fraud"]["billing"] == 1
+    assert scores["confusion_matrix"]["fraud"]["general"] == 1
