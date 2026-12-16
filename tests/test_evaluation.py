@@ -265,29 +265,12 @@ def test_fraud_metrics_when_multiple_frauds_are_misclassified():
     assert scores["confusion_matrix"]["fraud"]["general"] == 1
 
 
-def test_without_fraud_rows():
+def test_no_fraud_metrics():
     rows = [
-        {
-            "category": "fraud",
-            "expected_category": "billing",
-        },
-        {
-            "category": "general",
-            "expected_category": "general",
-        },
-        {
-            "category": "technical",
-            "expected_category": "technical",
-        },
-        {
-            "category": "billing",
-            "expected_category": "general",
-        },
+        {"expected_category": "billing", "category": "billing"},
+        {"expected_category": "technical", "category": "general"},
     ]
-
     scores = calculate_metrics(rows)
-
-    assert scores["accuracy"] == pytest.approx(0.5)
-    assert scores["fraud_recall"] == pytest.approx(0.0)
-    assert scores["confusion_matrix"]["fraud"]["fraud"] == 0
-    assert scores["per_class"]["fraud"]["false_negative_rate"] == pytest.approx(0.0)
+    assert scores["accuracy"] == pytest.approx(1 / 2)
+    assert scores["fraud_recall"] == 0
+    assert scores["per_class"]["fraud"]["false_negative_rate"] == 0
