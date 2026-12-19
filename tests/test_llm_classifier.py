@@ -32,11 +32,11 @@ def classifier(client) -> LLMTicketClassifier:
         (["fraud", "billing"], ("fraud", "billing")),
         (["fraud", "fraud"], ("fraud",)),
         (["billing", "billing"], ("billing",)),
+        (["billing", "fraud", "billing"], ("billing", "fraud")),
         (["login_issue", "login_issue"], ("login_issue",)),
         (["unknown", "unknown"], ("unknown",)),
         (["fraud", "unknown"], ("fraud",)),
-        (["billing", "unknown"], ("billing",)),
-        (["unknown", "billing"], ("billing",)),
+        (["unknown", "fraud"], ("fraud",)),
         (["fraud", "billing", "unknown"], ("fraud", "billing")),
         (["billing", "unknown", "fraud", "billing"], ("billing", "fraud")),
     ],
@@ -51,6 +51,12 @@ def test_valid_intents(intents, expected):
     ("intents", "error_type"),
     [
         pytest.param([], "too_short", id="empty"),
+        pytest.param(
+            ["billing", "unknown"], "unknown_combined_error", id="billing-unknown"
+        ),
+        pytest.param(
+            ["unknown", "billing"], "unknown_combined_error", id="unknown-billing"
+        ),
         pytest.param(
             ["login_issue", "unknown"], "unknown_combined_error", id="unknown-last"
         ),
@@ -278,6 +284,7 @@ def test_llm_classifier_works_as_fastapi_dependency(monkeypatch, classifier, cli
     [
         ('{"intents": []}', "too_short"),
         ('{"intents": ["fraud", "security"]}', "literal_error"),
+        ('{"intents": ["billing", "unknown"]}', "unknown_combined_error"),
         ('{"intents": ["login_issue", "unknown"]}', "unknown_combined_error"),
         ('{"intents": ["fraud"], "priority": "low"}', "extra_forbidden"),
         ("not JSON", "json_invalid"),

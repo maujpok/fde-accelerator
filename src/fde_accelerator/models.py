@@ -39,7 +39,7 @@ class Classification(BaseModel):
 class IntentPrediction(BaseModel, extra="forbid"):
     intents: tuple[Intent, ...] = Field(min_length=1)
 
-    @field_validator("intents")
+    @field_validator("intents", mode="after")
     @classmethod
     def validate_intent(cls, value: tuple[Intent, ...]) -> tuple[Intent, ...]:
         intents: dict[Intent, None] = dict.fromkeys(value)
@@ -47,10 +47,10 @@ class IntentPrediction(BaseModel, extra="forbid"):
             logger.info("Removed duplicate intents")
 
         if "unknown" in intents and len(intents) > 1:
-            if "fraud" not in intents and "billing" not in intents:
+            if "fraud" not in intents:
                 raise PydanticCustomError(
                     "unknown_combined_error",
-                    "unknown can only accompany fraud or billing",
+                    "unknown must appear alone unless fraud is present",
                 )
             del intents["unknown"]
             logger.info("Removed redundant unknown intent")
