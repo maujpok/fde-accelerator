@@ -35,6 +35,43 @@ que la exactitud obtenida no estima directamente la de producción.
 | `technical` | `login_issue`, `app_crash` | No puede acceder a la cuenta o la aplicación se cierra inesperadamente. |
 | `general` | `address_update`, `unknown` | Cambio de domicilio, consulta informativa o incidente resuelto sin otro reclamo activo. |
 
+## Conjuntos de 1.000 y 10.000 tickets
+
+[tickets-1k.jsonl](tickets-1k.jsonl) y [tickets-10k.jsonl](tickets-10k.jsonl)
+tienen el mismo formato y los mismos criterios de etiquetado que `tickets.jsonl`.
+Los genera [generate_synthetic_tickets.py](../scripts/generate_synthetic_tickets.py)
+con plantillas. Ningún modelo escribió los mensajes ni eligió las etiquetas.
+
+| Archivo | IDs | `dev` | `holdout` | Por categoría |
+| --- | --- | ---: | ---: | ---: |
+| `tickets-1k.jsonl` | 227–1226 | 800 | 200 | 250 |
+| `tickets-10k.jsonl` | 227–10226 | 8.000 | 2.000 | 2.500 |
+
+- Cada grupo de `tickets.jsonl` (conjunto, intención, escenario e idioma) se
+  multiplica por 5 en el archivo de 1.000 y por 50 en el de 10.000. Así se
+  mantienen las proporciones de los 200 originales.
+- El de 10.000 incluye al de 1.000: los IDs 227–1226 son los mismos tickets en
+  los dos archivos.
+- `holdout` usa frases base reservadas que nunca aparecen en `dev`.
+- No hay mensajes repetidos ni copias de los 200 originales, aunque se ignoren
+  mayúsculas, tildes y puntuación.
+
+Muchos mensajes son variaciones de las mismas frases base. Sirven para medir
+costo, latencia y estabilidad con volumen, o para detectar diferencias chicas
+entre versiones del prompt. No reemplazan a los 200 escritos a mano, y su
+exactitud tampoco estima la de producción.
+
+Para el lote de evaluación, reemplazá `evals/tickets.jsonl` por el archivo que
+quieras. El evaluador de Python lee un arreglo JSON, así que primero convertilo:
+
+```bash
+jq -s 'map({id, message, expected_category, group: .scenario})' evals/tickets-1k.jsonl > /tmp/finpay-1k.json
+uv run python scripts/evaluate_classifier.py --dataset /tmp/finpay-1k.json
+```
+
+Para regenerarlos, ejecutá `uv run python scripts/generate_synthetic_tickets.py`.
+Con la misma semilla (`--seed`, 226 por defecto), el resultado es idéntico.
+
 ## Probar un ticket
 
 Desde la raíz del repositorio, con FastAPI en el puerto 8000, usá `jq` para
