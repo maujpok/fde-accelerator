@@ -54,6 +54,38 @@ class Pricing:
         ) / 1_000_000
 
 
+def calculate_fraud_metrics(rows: list[dict[str, str]]) -> dict[str, int | float]:
+    """Treat fraud as the positive class and score undefined ratios as zero."""
+    tp = tn = fp = fn = 0
+    for row in rows:
+        actual_fraud = row["expected"] == "fraud"
+        predicted_fraud = row["predicted"] == "fraud"
+
+        if actual_fraud and predicted_fraud:
+            tp += 1
+        elif actual_fraud:
+            fn += 1
+        elif predicted_fraud:
+            fp += 1
+        else:
+            tn += 1
+
+    def ratio(numerator: int, denominator: int) -> float:
+        return numerator / denominator if denominator else 0.0
+
+    return {
+        "tp": tp,
+        "tn": tn,
+        "fp": fp,
+        "fn": fn,
+        "accuracy": ratio(tp + tn, len(rows)),
+        "precision": ratio(tp, tp + fp),
+        "recall": ratio(tp, tp + fn),
+        "f1": ratio(2 * tp, 2 * tp + fp + fn),
+        "fnr": ratio(fn, tp + fn),
+    }
+
+
 def calculate_metrics(rows: list[dict]) -> dict:
     """Rows are expected labels, columns are predictions. Undefined ratios score zero."""
     matrix = {label: dict.fromkeys(LABELS, 0) for label in LABELS}
